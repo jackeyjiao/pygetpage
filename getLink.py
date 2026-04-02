@@ -1,18 +1,46 @@
-from bs4 import BeautifulSoup
-from urllib2 import urlopen,Request
-import time , urllib2
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Get video links from Yizhibo user page.
 
-# if has Chinese, apply decode()
-#html = urlopen("http://www.yizhibo.com/member/personel/user_works?memberid=204136686").read().decode('utf-8')
-#html = open("index.html")
+This script fetches a user's video list page and extracts all video links.
+"""
 
-req = Request("http://www.yizhibo.com/member/personel/user_works?memberid=204136686")
-response = urlopen(req)
-html = response.read()
+import sys
+from http_client import get_url_content
+from link_extractor import extract_video_links
+from config import REQUEST_DELAY
 
-soup = BeautifulSoup(html, features='lxml')
 
-links = soup.find_all('a',{"class":"index_img_hover pa dn"})
+def main(member_id='204136686'):
+    """
+    Fetch and print video links for a given member ID.
+    
+    Args:
+        member_id: The user's member ID on Yizhibo
+    """
+    url = f"http://www.yizhibo.com/member/personel/user_works?memberid={member_id}"
+    
+    try:
+        print(f"Fetching video list for member ID: {member_id}")
+        html_content = get_url_content(url)
+        
+        links = extract_video_links(html_content)
+        
+        if not links:
+            print("No video links found.")
+            return
+        
+        print(f"Found {len(links)} video(s):")
+        for link in links:
+            print(link)
+            
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
-for a in links:
-    print('http://www.yizhibo.com' + a['href'])
+
+if __name__ == '__main__':
+    # Default member ID, can be overridden via command line
+    member_id = sys.argv[1] if len(sys.argv) > 1 else '204136686'
+    main(member_id)

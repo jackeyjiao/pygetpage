@@ -1,38 +1,66 @@
-from bs4 import BeautifulSoup
-from urllib2 import urlopen,Request
-import time, urllib2
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Extract video source URLs from video pages.
 
-ua = {#'User-Agent':'Mozilla/5.0 (compatible; Googlebot/2.1; +Googlebot - Webmaster Tools Help)',
-      'User-Agent':'Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/37.0.2062.124 Safari/537.36',
-      'Connection':'Keep-Alive',
-      'Accept-Language':'zh-CN,zh;q=0.8',
-      'Accept-Encoding':'gzip,deflate,sdch',
-      'Accept':'*/*',
-      'Accept-Charset':'GBK,utf-8;q=0.7,*;q=0.3',
-      'Cache-Control':'max-age=0'
-      }
+This script reads a list of video page URLs and extracts the actual video source URLs.
+"""
 
-def get_url_content(url):
-    i_headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.113 Safari/537.36",\
-                 "Referer": "http://www.yizhibo.com/l/CRgbmReqm0Cizr46.html"}
-    req = Request(url, headers=i_headers)
-    return urlopen(req).read()
+import sys
+import time
+from http_client import get_content_with_proxy
+from link_extractor import extract_video_source, read_links_from_file
+from config import PROXY_CONFIG, REQUEST_DELAY
 
-def get_content_by_proxy(url, proxy):
-    opener = urllib2.build_opener(urllib2.ProxyHandler({'http':proxy}), urllib2.HTTPHandler(debuglevel=1))
-    urllib2.install_opener(opener)
 
-    i_headers = {"User-Agent": ua , \
-                                        "Referer": 'http://www.baidu.com'}
+def main(links_file='links.txt', proxy=None):
+    """
+    Read video page URLs from file and extract video source URLs.
+    
+    Args:
+        links_file: Path to file containing video page URLs
+        proxy: Optional proxy server address
+    """
+    if proxy is None:
+        proxy = PROXY_CONFIG.get('http')
+    
+    try:
+        links = read_links_from_file(links_file)
+        
+        if not links:
+            print(f"No links found in {links_file}")
+            return
+        
+        print(f"Processing {len(links)} video page(s)...")
+        
+        for i, url in enumerate(links, 1):
+            print(f"[{i}/{len(links)}] Processing: {url}")
+            
+            try:
+                html_content = get_content_with_proxy(url, proxy)
+                video_src = extract_video_source(html_content)
+                
+                if video_src:
+                    print(f"  Video URL: {video_src}")
+                else:
+                    print(f"  No video source found")
+                    
+            except Exception as e:
+                print(f"  Error: {e}", file=sys.stderr)
+            
+            # Rate limiting
+            if i < len(links):
+                time.sleep(REQUEST_DELAY)
+                
+    except FileNotFoundError:
+        print(f"Error: File '{links_file}' not found.", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
-    req = urllib2.Request(url, headers=i_headers)
-    content = urllib2.urlopen(req).read()
-    return content
 
-with open('links.txt') as fp:
-    for line in fp:
-        html = get_content_by_proxy(line,'http://172.32.1.75:3128')
-        soup = BeautifulSoup(html, features='lxml')
-        vlink = soup.find('video')
-        print(vlink['src'])
-        time.sleep(30)
+if __name__ == '__main__':
+    links_file = sys.argv[1] if len(sys.argv) > 1 else 'links.txt'
+    proxy = sys.argv[2] if len(sys.argv) > 2 else None
+    main(links_file, proxy)
